@@ -112,11 +112,15 @@ these steps:
    and **no** `upstreamUrl` — omitting it marks the package
    `WORKSHOP_HOSTED` rather than a mirror of public Galaxy, and creates the
    backing Pulp repository + distribution.
-3. **Publish a version** — WorkShop's `pulp.publish` job checks out this
-   repo at a given ref and uploads an already-built artifact to Pulp's
-   content API. Confirm against your WorkShop instance whether this step
-   runs `ansible-galaxy collection build` for you first, or expects the
-   tarball from step 1 already available to it.
+3. **Publish a version** — WorkShop's "Publish from CI" (`pulp.publish` job)
+   checks out this repo at a given ref and uploads an already-built artifact
+   to Pulp's content API — **confirmed**: it does not build the collection
+   itself, it only uploads a path that must already exist in the repo at
+   that ref. This repo therefore commits each built tarball under `dist/`
+   (e.g. `dist/secretstartups-single_node_rke2_hard-1.0.0.tar.gz`, rebuilt
+   and re-committed on every `galaxy.yml` version bump); give the publish
+   form that path as `Artifact path`, with `Repository URL` and `Ref`
+   pointing at this repo/branch.
 4. **Verify** — the collection appears in the org's Library, with a Pulp
    Galaxy-compatible distribution URL
    (`<PULP_API_URL>/pulp_ansible/galaxy/<base_path>/api/`).

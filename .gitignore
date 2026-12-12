@@ -1,4 +1,8 @@
-*.tar.gz
+/*.tar.gz
 .ansible_facts_cache/
 ansible_collections/
 *.retry
+
+# dist/ is NOT ignored: it holds the built artifact WorkShop's "Publish
+# from CI" step uploads to Pulp (it expects an already-built artifact
+# already committed at a known path/ref, not a build command to run).
