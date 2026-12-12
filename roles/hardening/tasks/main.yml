@@ -1,0 +1,47 @@
+---
+# CIS/NIST-aligned host hardening, run before anything Kubernetes-specific.
+# Base controls come from the devsec.hardening Ansible Collection rather
+# than hand-rolled rules; the Kubernetes/Cilium/pod-density overrides this
+# host needs are layered explicitly on top (see group_vars/all.yml for the
+# shared tuning values). devsec.hardening's roles are natively multi-OS, so
+# only the firewall/package-manager/intrusion-detection/unattended-patching
+# tasks below need an OS-family split -- they live in
+# {{ ansible_os_family }}.yml (Debian.yml / RedHat.yml).
+
+- name: Apply SSH hardening baseline (devsec.hardening.ssh_hardening)
+  ansible.builtin.include_role:
+    name: devsec.hardening.ssh_hardening
+
+- name: Apply OS hardening baseline (devsec.hardening.os_hardening)
+  ansible.builtin.include_role:
+    name: devsec.hardening.os_hardening
+  vars:
+    # The role's own sysctl baseline sets net.ipv4.ip_forward: 0, which
+    # breaks pod routing -- this is the supported override mechanism to
+    # change one value without replacing the whole sysctl dict.
+    sysctl_overwrite:
+      net.ipv4.ip_forward: 1
+
+- name: Template Kubernetes/Cilium sysctl overrides (applied last, wins over the baseline)
+  ansible.builtin.template:
+    src: 99-kubernetes-cilium.conf.j2
+    dest: /etc/sysctl.d/99-kubernetes-cilium.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Verify modules Cilium/containerd need are loaded (not blacklisted by hardening)
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - br_netfilter
+    - overlay
+  # devsec.hardening.os_hardening's module blacklist (os_unused_filesystems)
+  # only covers unused filesystem/protocol modules (cramfs, dccp, sctp, ...)
+  # -- it does not touch these -- this task is a sanity check, not a fix for
+  # an expected conflict.
+
+- name: Load the OS-family-specific hardening tasks (firewall, AIDE, auditd, unattended patching, chrony)
+  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"

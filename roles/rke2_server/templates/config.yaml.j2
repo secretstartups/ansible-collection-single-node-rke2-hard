@@ -1,0 +1,23 @@
+{{ ansible_managed | comment }}
+token: "{{ rke2_token }}"
+cni: cilium
+disable-kube-proxy: true
+disable:
+  - rke2-ingress-nginx
+  - rke2-traefik
+  - rke2-traefik-crd
+profile: "cis"
+write-kubeconfig-mode: "0640"
+tls-san:
+  - "{{ ansible_host }}"
+kubelet-arg:
+  - "max-pods={{ kubelet_max_pods }}"
+kube-controller-manager-arg:
+  - "node-cidr-mask-size={{ pod_cidr_mask_size_per_node }}"
+# NOTE: also tried kube-cloud-controller-manager-arg with the same flag
+# (RKE2's cloud-controller-manager runs with --allocate-node-cidrs=true and
+# appears to be the component actually allocating /24s here) but adding it
+# sent rke2-server into a sustained crash loop ("failed to update crd
+# 'addons.k3s.cattle.io'", apiserver connection reset) that did not
+# self-recover. Reverted pending further investigation -- pod CIDR stays
+# /24 per node for now instead of the intended /21.

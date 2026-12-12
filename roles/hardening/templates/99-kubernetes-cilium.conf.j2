@@ -1,0 +1,24 @@
+{{ ansible_managed | comment }}
+# Overrides layered on top of devsec.hardening.os_hardening's sysctl
+# baseline -- applied last so these values win. Kubernetes/Cilium
+# requirements and 1000-pod-per-node headroom (see group_vars/all.yml)
+# take priority over the hardening role's generic defaults here.
+
+# Required for pod routing -- the hardening role must never leave this at 0.
+net.ipv4.ip_forward = 1
+net.bridge.bridge-nf-call-iptables = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+
+# Conntrack table sized for {{ kubelet_max_pods }} pods/node.
+net.netfilter.nf_conntrack_max = {{ nf_conntrack_max }}
+
+# ARP neighbor table thresholds -- Cilium's L2 announcement for Traefik's
+# external IP depends on ARP working correctly at high pod/service counts.
+net.ipv4.neigh.default.gc_thresh1 = {{ neigh_gc_thresh1 }}
+net.ipv4.neigh.default.gc_thresh2 = {{ neigh_gc_thresh2 }}
+net.ipv4.neigh.default.gc_thresh3 = {{ neigh_gc_thresh3 }}
+
+# kubelet/containerd watch per-pod files; the hardening role's defaults are
+# sized for a generic host, not a {{ kubelet_max_pods }}-pod node.
+fs.inotify.max_user_instances = {{ inotify_max_user_instances }}
+fs.inotify.max_user_watches = {{ inotify_max_user_watches }}

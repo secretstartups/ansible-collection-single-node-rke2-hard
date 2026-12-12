@@ -1,0 +1,11 @@
+---
+# Required: SSH source CIDR. No default on purpose -- the caller (WorkShop,
+# or a human running scripts/bootstrap.sh) must set this explicitly. The
+# literal value "any" is accepted and means "open to the world" -- it must
+# be chosen on purpose, never fallen into by default.
+# hardening_ssh_allowed_source_cidr: "<set at the call site>"
+
+hardening_unattended_upgrades_automatic_reboot: false
+hardening_unattended_upgrades_automatic_reboot_time: "03:30"
+
+hardening_aide_check_timer_oncalendar: "daily"

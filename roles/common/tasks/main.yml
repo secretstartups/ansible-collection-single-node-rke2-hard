@@ -1,0 +1,6 @@
+---
+# Package manager, firewall tool and service names all differ by OS family
+# -- the actual tasks live in {{ ansible_os_family }}.yml (Debian.yml /
+# RedHat.yml).
+- name: Load the OS-family-specific tasks for this role
+  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"

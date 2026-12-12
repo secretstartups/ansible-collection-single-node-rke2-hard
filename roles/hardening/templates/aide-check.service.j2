@@ -1,0 +1,7 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=AIDE file integrity check
+
+[Service]
+Type=oneshot
+ExecStart={{ '/usr/sbin/aide' if ansible_os_family == 'RedHat' else '/usr/bin/aide' }} --config={{ '/etc/aide.conf' if ansible_os_family == 'RedHat' else '/etc/aide/aide.conf' }} --check

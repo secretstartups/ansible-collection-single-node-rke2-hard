@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Run AIDE file integrity check on a schedule
+
+[Timer]
+OnCalendar={{ hardening_aide_check_timer_oncalendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

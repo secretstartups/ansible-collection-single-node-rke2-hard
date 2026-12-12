@@ -1,0 +1,4 @@
+*.tar.gz
+.ansible_facts_cache/
+ansible_collections/
+*.retry

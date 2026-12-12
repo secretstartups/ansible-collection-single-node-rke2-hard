@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+// Security-pocket-only automatic upgrades (NIST SI-2 flaw remediation).
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}-security";
+};
+
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "{{ hardening_unattended_upgrades_automatic_reboot | lower }}";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ hardening_unattended_upgrades_automatic_reboot_time }}";

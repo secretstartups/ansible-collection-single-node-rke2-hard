@@ -1,0 +1,36 @@
+---
+- name: Ensure RKE2 auto-deploy manifests directory exists
+  ansible.builtin.file:
+    path: /var/lib/rancher/rke2/server/manifests
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Template Cilium HelmChartConfig override (kube-proxy replacement, L2 announcements, IPAM sizing)
+  ansible.builtin.template:
+    src: rke2-cilium-config.yaml.j2
+    dest: /var/lib/rancher/rke2/server/manifests/rke2-cilium-config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Wait for the cilium daemonset rollout to complete
+  # RKE2's helm-controller needs a moment to notice the HelmChartConfig
+  # above and run `helm upgrade` before the daemonset even starts rolling
+  # pods with the corrected k8sServiceHost/Port -- retry rather than rely on
+  # a single long timeout.
+  ansible.builtin.command: kubectl -n kube-system rollout status daemonset/cilium --timeout=60s
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+  changed_when: false
+  register: cilium_rollout
+  retries: 10
+  delay: 10
+  until: cilium_rollout.rc == 0
+
+- name: Wait for node to reach Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=120s
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+  changed_when: false

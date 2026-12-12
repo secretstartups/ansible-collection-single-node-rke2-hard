@@ -1,0 +1,9 @@
+---
+- name: Bootstrap a single-node RKE2 + Cilium host
+  hosts: all
+  become: true
+  roles:
+    - { role: secretstartups.single_node_rke2_hard.hardening, tags: [hardening] }
+    - { role: secretstartups.single_node_rke2_hard.common, tags: [common] }
+    - { role: secretstartups.single_node_rke2_hard.rke2_server, tags: [rke2] }
+    - { role: secretstartups.single_node_rke2_hard.cilium, tags: [cilium] }

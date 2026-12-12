@@ -1,0 +1,8 @@
+---
+# Required: source CIDR allowed to reach the Kubernetes API server (6443).
+# No default on purpose -- the caller (WorkShop, or a human running
+# scripts/bootstrap.sh) must set this explicitly, e.g. to the VPN gateway's
+# egress CIDR once a connector is attached, or to a narrow bootstrap-time
+# CIDR otherwise. The literal value "any" is accepted and means "open to
+# the world" -- it must be chosen on purpose, never fallen into by default.
+# hardening_api_allowed_source_cidr: "<set at the call site>"

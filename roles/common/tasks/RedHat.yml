@@ -1,0 +1,89 @@
+---
+- name: Update dnf cache and upgrade packages
+  ansible.builtin.dnf:
+    update_cache: true
+    name: "*"
+    state: latest # noqa package-latest
+
+- name: Install base packages
+  ansible.builtin.dnf:
+    name:
+      - curl
+      - ca-certificates
+      - jq
+    state: present
+
+- name: Persist kernel modules Cilium/containerd need across reboots
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      br_netfilter
+      overlay
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load kernel modules now
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - br_netfilter
+    - overlay
+
+- name: Disable swap
+  ansible.builtin.command: swapoff -a
+  changed_when: true
+  when: ansible_swaptotal_mb > 0
+
+- name: Remove swap entries from fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Ensure firewalld is installed
+  ansible.builtin.dnf:
+    name: firewalld
+    state: present
+
+- name: Enable and start firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Allow Kubernetes API server through firewalld (unrestricted)
+  ansible.posix.firewalld:
+    port: 6443/tcp
+    permanent: true
+    immediate: true
+    state: enabled
+  when: hardening_api_allowed_source_cidr == 'any'
+
+- name: Allow Kubernetes API server through firewalld (restricted source)
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family='ipv4' source address='{{ hardening_api_allowed_source_cidr }}'
+      port port='6443' protocol='tcp' accept
+    permanent: true
+    immediate: true
+    state: enabled
+  when: hardening_api_allowed_source_cidr != 'any'
+
+- name: Allow kubelet API through firewalld
+  ansible.posix.firewalld:
+    port: 10250/tcp
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Allow Traefik HTTP/HTTPS through firewalld (public-facing)
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - "80"
+    - "443"

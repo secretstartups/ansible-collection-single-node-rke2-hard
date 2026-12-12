@@ -1,0 +1,65 @@
+---
+- name: Update apt cache and upgrade packages
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: safe
+    cache_valid_time: 3600
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - jq
+    state: present
+
+- name: Persist kernel modules Cilium/containerd need across reboots
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      br_netfilter
+      overlay
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load kernel modules now
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - br_netfilter
+    - overlay
+
+- name: Disable swap
+  ansible.builtin.command: swapoff -a
+  changed_when: true
+  when: ansible_swaptotal_mb > 0
+
+- name: Remove swap entries from fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Allow Kubernetes API server through ufw
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "6443"
+    from_ip: "{{ hardening_api_allowed_source_cidr }}"
+
+- name: Allow kubelet API through ufw
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "10250"
+
+- name: Allow Traefik HTTP/HTTPS through ufw (public-facing)
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "{{ item }}"
+  loop:
+    - "80"
+    - "443"

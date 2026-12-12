@@ -1,0 +1,11 @@
+---
+# For local development/testing only (ansible-galaxy collection install -r
+# requirements.yml). Consumers installing this collection from Galaxy/Pulp
+# get these transitively via galaxy.yml's `dependencies` instead.
+collections:
+  - name: devsec.hardening
+    version: ">=8.3.0"
+  - name: ansible.posix
+    version: ">=1.5.4"
+  - name: community.general
+    version: ">=9.0.0"

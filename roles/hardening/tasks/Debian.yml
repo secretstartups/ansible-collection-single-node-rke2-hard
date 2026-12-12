@@ -1,0 +1,109 @@
+---
+- name: Install firewall package
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+
+- name: Set ufw default policy -- deny incoming
+  community.general.ufw:
+    direction: incoming
+    policy: deny
+
+- name: Set ufw default policy -- allow outgoing
+  community.general.ufw:
+    direction: outgoing
+    policy: allow
+
+- name: Allow SSH through ufw before enabling it
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "22"
+    from_ip: "{{ hardening_ssh_allowed_source_cidr }}"
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled
+    logging: "low"
+
+- name: Install auditd
+  ansible.builtin.apt:
+    name:
+      - auditd
+      - audispd-plugins
+    state: present
+
+- name: Enable and start auditd
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+
+- name: Install AIDE
+  ansible.builtin.apt:
+    name:
+      - aide
+      - aide-common
+    state: present
+
+- name: Initialize AIDE baseline database
+  ansible.builtin.command: aideinit --yes
+  args:
+    creates: /var/lib/aide/aide.db
+
+- name: Template AIDE systemd check service
+  ansible.builtin.template:
+    src: aide-check.service.j2
+    dest: /etc/systemd/system/aide-check.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Template AIDE systemd check timer
+  ansible.builtin.template:
+    src: aide-check.timer.j2
+    dest: /etc/systemd/system/aide-check.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: hardening_aide_timer_unit
+
+- name: Enable AIDE check timer
+  ansible.builtin.systemd:
+    name: aide-check.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ hardening_aide_timer_unit.changed }}"
+
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+
+- name: Configure unattended-upgrades for the security pocket only
+  ansible.builtin.template:
+    src: 51unattended-upgrades-security.j2
+    dest: /etc/apt/apt.conf.d/51unattended-upgrades-security
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable the periodic apt update/upgrade timers
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install and enable chrony for accurate time sync
+  ansible.builtin.apt:
+    name: chrony
+    state: present
+
+- name: Enable and start chrony
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true

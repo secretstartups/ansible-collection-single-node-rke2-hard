@@ -1,0 +1,29 @@
+namespace: secretstartups
+name: single_node_rke2_hard
+version: 1.0.0
+readme: README.md
+authors:
+  - SecretStartups DevOps <devops@secretstartups.org>
+description: >-
+  Hardened single-node RKE2 + Cilium bootstrap: CIS/NIST-aligned OS hardening,
+  distro-agnostic prerequisites, RKE2 install, and RKE2's bundled Cilium CNI
+  tuning, as four independently usable roles.
+license:
+  - MIT
+tags:
+  - kubernetes
+  - rke2
+  - cilium
+  - hardening
+  - cis
+repository: https://github.com/secretstartups/ansible-collection-single-node-rke2-hard
+issues: https://github.com/secretstartups/ansible-collection-single-node-rke2-hard/issues
+
+build_ignore:
+  - '*.tar.gz'
+  - .gitignore
+
+dependencies:
+  devsec.hardening: ">=8.3.0"
+  ansible.posix: ">=1.5.4"
+  community.general: ">=9.0.0"

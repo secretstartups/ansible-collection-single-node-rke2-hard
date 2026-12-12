@@ -1,0 +1,18 @@
+{{ ansible_managed | comment }}
+# CIS-aligned auditd rules for an RKE2 node, following Rancher's published
+# CIS hardening guide. Watches RKE2/containerd state and host identity
+# files; the Kubernetes API server's own audit log (separate from this) is
+# configured via RKE2's `profile: cis`.
+
+-w /etc/rancher/rke2 -p wa -k rke2_config
+-w /var/lib/rancher/rke2 -p wa -k rke2_data
+-w /var/lib/kubelet -p wa -k kubelet_data
+{% if containerd_socket_path %}
+-w {{ containerd_socket_path }} -p wa -k containerd_socket
+{% endif %}
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d -p wa -k sudoers
+-w /etc/ssh/sshd_config -p wa -k sshd_config

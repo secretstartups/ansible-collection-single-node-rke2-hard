@@ -1,0 +1,95 @@
+---
+# Pre-create the etcd system user/group. Harmless if the installed RKE2
+# version's `profile: cis` no longer strictly requires it, and cheap
+# insurance if it does.
+- name: Ensure etcd system group exists
+  ansible.builtin.group:
+    name: etcd
+    system: true
+    state: present
+
+- name: Ensure etcd system user exists
+  ansible.builtin.user:
+    name: etcd
+    group: etcd
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    state: present
+
+- name: Set sysctls required by RKE2's CIS profile
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-rke2-cis.conf
+    content: |
+      vm.panic_on_oom=0
+      vm.overcommit_memory=1
+      kernel.panic=10
+      kernel.panic_on_oops=1
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl for RKE2 CIS settings
+
+- name: Flush handlers so RKE2 CIS sysctls are active before rke2-server starts
+  ansible.builtin.meta: flush_handlers
+
+- name: Download and install RKE2 server
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -sfL {{ rke2_install_url }} | \
+      INSTALL_RKE2_TYPE=server \
+      {{ 'INSTALL_RKE2_VERSION=' ~ rke2_version if (rke2_version | default('') | length > 0) else 'INSTALL_RKE2_CHANNEL=' ~ rke2_channel }} \
+      sh -
+  args:
+    creates: /usr/local/bin/rke2
+    executable: /bin/bash
+
+- name: Ensure /etc/rancher/rke2 exists
+  ansible.builtin.file:
+    path: /etc/rancher/rke2
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Template RKE2 server config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/rke2/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true # contains rke2_token
+  notify: Restart rke2-server
+
+- name: Enable and start rke2-server
+  ansible.builtin.systemd:
+    name: rke2-server
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply config changes immediately rather than waiting for end-of-play handler flush
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for RKE2 kubeconfig to be written
+  ansible.builtin.wait_for:
+    path: /etc/rancher/rke2/rke2.yaml
+    timeout: 300
+
+- name: Symlink kubectl/crictl onto PATH
+  ansible.builtin.file:
+    src: "/var/lib/rancher/rke2/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop:
+    - kubectl
+    - crictl
+
+# Deliberately no "wait for node Ready" here: with kube-proxy disabled, the
+# node can only become Ready once Cilium is configured to reach the API
+# server directly (k8sServiceHost/k8sServicePort) instead of via the
+# ClusterIP, which needs kube-proxy/Cilium routing to already work -- a
+# chicken-and-egg problem RKE2's default Cilium values don't solve on their
+# own. That override -- and the actual Ready wait -- lives in the `cilium`
+# role, which runs next.

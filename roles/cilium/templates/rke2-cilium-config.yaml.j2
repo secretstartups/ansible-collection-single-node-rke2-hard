@@ -1,0 +1,28 @@
+{{ ansible_managed | comment }}
+# Layered on top of RKE2's bundled Cilium HelmChart (created automatically
+# because config.yaml sets `cni: cilium`). RKE2's embedded helm-controller
+# watches this HelmChartConfig and re-runs `helm upgrade` with these values
+# merged in -- it does not need to exist before rke2-server's first start.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: rke2-cilium
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    kubeProxyReplacement: true
+    k8sServiceHost: 127.0.0.1
+    k8sServicePort: 6443
+    l2announcements:
+      enabled: true
+    externalIPs:
+      enabled: true
+    # Per-node pod CIDR size is set via kube-controller-manager's
+    # --node-cidr-mask-size (see rke2_server/templates/config.yaml.j2) --
+    # RKE2's bundled Cilium uses `ipam: kubernetes` mode, where Cilium's own
+    # ipam.operator.clusterPoolIPv4MaskSize value is silently ignored.
+    operator:
+      # Default is 2 for HA -- on this single-node cluster two replicas can
+      # never both schedule (both want the same hostNetwork port on the one
+      # node), which deadlocks the rollout and blocks CRD registration.
+      replicas: 1
