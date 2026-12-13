@@ -1,0 +1,9 @@
+---
+# README.md documents these as having defaults, but until now nothing in the
+# role actually provided them -- ws-kube-iac (the reference consumer) only
+# works because it sets all three itself in its own group_vars/all.yml. Any
+# other consumer (e.g. WorkShop's Recipe runner, which has no group_vars of
+# its own) hit "'rke2_install_url' is undefined" with nothing else wrong.
+rke2_channel: stable
+rke2_version: ""
+rke2_install_url: https://get.rke2.io
