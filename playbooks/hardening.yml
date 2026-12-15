@@ -1,0 +1,5 @@
+- name: Hardening
+  hosts: all
+  become: true
+  roles:
+    - { role: secretstartups.single_node_rke2_hard.hardening, tags: [hardening] }

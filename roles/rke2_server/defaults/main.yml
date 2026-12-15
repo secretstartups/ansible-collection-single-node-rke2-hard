@@ -7,3 +7,10 @@
 rke2_channel: stable
 rke2_version: ""
 rke2_install_url: https://get.rke2.io
+
+# RKE2 cluster token. Left empty here -- the role generates one and persists
+# it to /etc/rancher/rke2/rke2-token on the target when no value is supplied,
+# so re-runs reuse the same token instead of rotating it on every play.
+# Set this explicitly (e.g. from a secret store) if you need a known/shared
+# token instead.
+rke2_token: ""
