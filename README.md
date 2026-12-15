@@ -16,10 +16,10 @@ Targets any host `ansible_os_family` reports as `Debian` or `RedHat`.
 
 CIS/NIST-aligned OS hardening: wraps `devsec.hardening.os_hardening` /
 `devsec.hardening.ssh_hardening`, adds unattended security upgrades /
-`dnf-automatic`, AIDE file-integrity checks, and auditd rules (including a
-Kubernetes-aware ruleset template, `k8s-audit.rules.j2`, intended to be
-applied once a container runtime exists — see "What this collection does
-NOT include" below). Firewall tasks are split per `ansible_os_family`
+`dnf-automatic`, and AIDE file-integrity checks. (The Kubernetes-aware
+auditd ruleset, `k8s-audit.rules.j2`, moved to the `cilium` role — see that
+role below — since it needs a container runtime that doesn't exist yet when
+this role runs.) Firewall tasks are split per `ansible_os_family`
 (`Debian.yml` uses `ufw`, `RedHat.yml` uses `ansible.posix`/`firewalld`).
 
 Required variable, no default on purpose:
@@ -32,11 +32,13 @@ Other variables (see `roles/hardening/defaults/main.yml`):
 `hardening_unattended_upgrades_automatic_reboot_time` (default `"03:30"`),
 `hardening_aide_check_timer_oncalendar` (default `"daily"`).
 
-Also reads (set by the caller, no role default):
-`kubelet_max_pods`, `nf_conntrack_max`, `neigh_gc_thresh1/2/3`,
-`inotify_max_user_instances`, `inotify_max_user_watches` — kernel limits
-sized for the pod density you intend to run (used in
-`templates/99-kubernetes-cilium.conf.j2`).
+Also reads: `kubelet_max_pods` (default `250`), `nf_conntrack_max`
+(default `524288`), `neigh_gc_thresh1/2/3` (defaults `8192`/`32768`/`65536`),
+`inotify_max_user_instances` (default `8192`), `inotify_max_user_watches`
+(default `524288`) — kernel limits sized for the pod density you intend to
+run (used in `templates/99-kubernetes-cilium.conf.j2`); override together if
+you size the node differently. `kubelet_max_pods` must match `rke2_server`'s
+default of the same name.
 
 ### `common`
 
@@ -58,26 +60,34 @@ Variables:
 - `rke2_channel` (default `stable`)
 - `rke2_version` (default `""`, unpinned)
 - `rke2_install_url` (default `https://get.rke2.io`)
-- `kubelet_max_pods` — also read here, to size `config.yaml.j2`
-- `pod_cidr_mask_size_per_node` — per-node pod CIDR size; RKE2's bundled
-  Cilium uses Kubernetes-native IPAM, so this is actually enforced via
-  `kube-controller-manager --node-cidr-mask-size`, not a Cilium Helm value.
+- `kubelet_max_pods` (default `250`) — also read by the `hardening` role, to
+  size `99-kubernetes-cilium.conf.j2`; must match that role's default of the
+  same name.
+- `pod_cidr_mask_size_per_node` (default `24`) — per-node pod CIDR size;
+  RKE2's bundled Cilium uses Kubernetes-native IPAM, so this is actually
+  enforced via `kube-controller-manager --node-cidr-mask-size`, not a Cilium
+  Helm value.
 
 ### `cilium`
 
 Tunes RKE2's bundled Cilium CNI config
-(`templates/rke2-cilium-config.yaml.j2`) — no variables of its own beyond
-what `rke2_server`'s `config.yaml.j2` already establishes.
+(`templates/rke2-cilium-config.yaml.j2`). Also templates the
+Kubernetes-aware auditd ruleset (`templates/k8s-audit.rules.j2`) once the
+node is Ready — this needs a live containerd socket, which only exists once
+`rke2_server` has started, so it lives here (the last role in the chain)
+rather than in `hardening`. Assumes auditd is already installed, which the
+`hardening` role does earlier in the chain.
+
+Variables:
+- `containerd_socket_path` (default `/run/k3s/containerd/containerd.sock`)
+  — socket watched by the templated auditd rule; override if a consumer's
+  container runtime path differs.
 
 ## What this collection does NOT include
 
-`ws-kube-iac`'s own `site.yml` has `post_tasks` that are specific to its
-pipeline, not part of a reusable role, and are deliberately **not**
+`ws-kube-iac`'s own `site.yml` has one `post_task` that is specific to its
+pipeline, not part of a reusable role, and is deliberately **not**
 duplicated here:
-- Detecting the containerd socket path and templating the Kubernetes-aware
-  audit rules (`hardening/templates/k8s-audit.rules.j2`) — this needs a
-  running container runtime, so it has to run after `rke2_server` as a
-  separate step, with a destination path the caller controls.
 - Fetching the kubeconfig back to the control machine and rewriting its
   server address to the target's public IP/hostname.
 

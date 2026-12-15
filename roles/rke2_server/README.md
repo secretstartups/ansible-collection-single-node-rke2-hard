@@ -13,7 +13,8 @@ Installs RKE2 from `get.rke2.io`.
   `/etc/rancher/rke2/rke2-token` on the target, or generates a new random one
   and persists it there, so re-runs don't rotate it. Set it explicitly to use
   a token managed elsewhere (e.g. a secret store).
-- `kubelet_max_pods` — also read here, to size `config.yaml.j2`.
-- `pod_cidr_mask_size_per_node` — per-node pod CIDR size; RKE2's bundled Cilium uses
+- `kubelet_max_pods` (default `250`) — also read by the `hardening` role, to size
+  `99-kubernetes-cilium.conf.j2`; must match that role's default of the same name.
+- `pod_cidr_mask_size_per_node` (default `24`) — per-node pod CIDR size; RKE2's bundled Cilium uses
   Kubernetes-native IPAM, so this is actually enforced via
   `kube-controller-manager --node-cidr-mask-size`, not a Cilium Helm value.

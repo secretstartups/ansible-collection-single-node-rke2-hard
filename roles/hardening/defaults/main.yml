@@ -9,3 +9,16 @@ hardening_unattended_upgrades_automatic_reboot: false
 hardening_unattended_upgrades_automatic_reboot_time: "03:30"
 
 hardening_aide_check_timer_oncalendar: "daily"
+
+# Kernel limits for templates/99-kubernetes-cilium.conf.j2, sized for a
+# single node running a dense pod count on a /24 per-node pod CIDR (see
+# rke2_server's pod_cidr_mask_size_per_node default) -- override both
+# together if you size the node differently. kubelet_max_pods must match
+# rke2_server's default of the same name.
+kubelet_max_pods: 250
+nf_conntrack_max: 524288
+neigh_gc_thresh1: 8192
+neigh_gc_thresh2: 32768
+neigh_gc_thresh3: 65536
+inotify_max_user_instances: 8192
+inotify_max_user_watches: 524288
