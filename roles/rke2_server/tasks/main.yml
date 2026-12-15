@@ -52,6 +52,37 @@
     group: root
     mode: "0700"
 
+- name: Check for an RKE2 cluster token persisted on a previous run
+  ansible.builtin.slurp:
+    src: /etc/rancher/rke2/rke2-token
+  register: rke2_token_file
+  failed_when: false
+  no_log: true
+  when: rke2_token | length == 0
+
+- name: Resolve the RKE2 cluster token when one was not supplied
+  no_log: true
+  when: rke2_token | length == 0
+  block:
+    - name: Reuse the token persisted on a previous run
+      ansible.builtin.set_fact:
+        rke2_token: "{{ rke2_token_file.content | b64decode | trim }}"
+      when: rke2_token_file.content is defined
+
+    - name: Generate a new random token
+      ansible.builtin.set_fact:
+        rke2_token: "{{ lookup('ansible.builtin.password', '/dev/null', length=64, chars=['ascii_letters', 'digits']) }}"
+      when: rke2_token_file.content is not defined
+
+    - name: Persist the generated token so future runs reuse it
+      ansible.builtin.copy:
+        content: "{{ rke2_token }}"
+        dest: /etc/rancher/rke2/rke2-token
+        owner: root
+        group: root
+        mode: "0600"
+      when: rke2_token_file.content is not defined
+
 - name: Template RKE2 server config
   ansible.builtin.template:
     src: config.yaml.j2
