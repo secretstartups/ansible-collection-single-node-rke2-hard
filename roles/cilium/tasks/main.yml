@@ -34,3 +34,16 @@
   environment:
     KUBECONFIG: /etc/rancher/rke2/rke2.yaml
   changed_when: false
+
+- name: Template Kubernetes-aware auditd rules now that containerd is running
+  # Lives here, in the last role of the chain, rather than in the hardening
+  # role: it needs a live containerd socket to watch, which only exists once
+  # rke2_server has started. Assumes auditd is already installed (the
+  # hardening role, which runs earlier in site.yml, installs it).
+  ansible.builtin.template:
+    src: k8s-audit.rules.j2
+    dest: /etc/audit/rules.d/k8s-audit.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Reload audit rules

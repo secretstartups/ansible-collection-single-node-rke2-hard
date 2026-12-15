@@ -14,3 +14,13 @@ rke2_install_url: https://get.rke2.io
 # Set this explicitly (e.g. from a secret store) if you need a known/shared
 # token instead.
 rke2_token: ""
+
+# Same gap as above: config.yaml.j2 read these with no default anywhere,
+# so a consumer without its own group_vars hit "'kubelet_max_pods' is
+# undefined". kubelet_max_pods must match the hardening role's default of
+# the same name (roles/hardening/defaults/main.yml) -- both templates size
+# host-level limits for the same node. 24 is the per-node pod CIDR size
+# that's actually been verified to work; see config.yaml.j2 for why /21
+# was reverted.
+kubelet_max_pods: 250
+pod_cidr_mask_size_per_node: 24

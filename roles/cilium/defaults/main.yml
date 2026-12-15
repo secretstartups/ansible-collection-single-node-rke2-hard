@@ -1,0 +1,5 @@
+---
+# Containerd socket to watch via auditd (see templates/k8s-audit.rules.j2).
+# RKE2's bundled containerd listens here by default -- override if a
+# consumer's runtime path differs.
+containerd_socket_path: /run/k3s/containerd/containerd.sock

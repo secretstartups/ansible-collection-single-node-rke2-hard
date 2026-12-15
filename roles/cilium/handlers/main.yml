@@ -1,0 +1,10 @@
+---
+- name: Reload audit rules
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+  notify: Restart auditd
+
+- name: Restart auditd
+  ansible.builtin.service:
+    name: auditd
+    state: restarted
