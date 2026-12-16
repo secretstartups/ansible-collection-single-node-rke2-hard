@@ -6,3 +6,13 @@
 # CIDR otherwise. The literal value "any" is accepted and means "open to
 # the world" -- it must be chosen on purpose, never fallen into by default.
 # hardening_api_allowed_source_cidr: "<set at the call site>"
+
+# A full package upgrade (apt upgrade / dnf update everything) resolves and
+# potentially upgrades every installed package -- expensive, and only needed
+# once per host. unattended-upgrades (Debian) / dnf-automatic (RedHat),
+# configured by the hardening role, handle ongoing security patching after
+# that. A marker file at common_full_upgrade_marker records that it has run;
+# set common_force_full_upgrade: true to force it again (e.g. after
+# provisioning a fresh base image where the underlying OS packages changed).
+common_force_full_upgrade: false
+common_full_upgrade_marker: /etc/.rke2-hard-full-upgrade-done

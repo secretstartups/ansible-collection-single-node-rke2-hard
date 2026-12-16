@@ -46,4 +46,6 @@
     owner: root
     group: root
     mode: "0640"
-  notify: Reload audit rules
+  notify:
+    - Flush existing audit rules
+    - Reload audit rules

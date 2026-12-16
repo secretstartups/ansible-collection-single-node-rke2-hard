@@ -1,13 +1,14 @@
 namespace: secretstartups
 name: single_node_rke2_hard
-version: 1.0.0
+version: 1.1.0
 readme: README.md
 authors:
   - SecretStartups DevOps <devops@secretstartups.org>
 description: >-
   Hardened single-node RKE2 + Cilium bootstrap: CIS/NIST-aligned OS hardening,
-  distro-agnostic prerequisites, RKE2 install, and RKE2's bundled Cilium CNI
-  tuning, as four independently usable roles.
+  distro-agnostic prerequisites, RKE2 install, RKE2's bundled Cilium CNI
+  tuning, and optional self-registration with WorkShop, as independently
+  usable roles.
 license:
   - MIT
 tags:
