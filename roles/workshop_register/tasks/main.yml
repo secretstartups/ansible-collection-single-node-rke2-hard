@@ -1,0 +1,49 @@
+---
+# Opt-in: nothing below runs unless a registration token was supplied, so
+# the collection works standalone without WorkShop. See defaults/main.yml
+# for the variables this role reads. Runs after `rke2_server` and `cilium`:
+# the node needs to be Ready before there is a cluster worth registering.
+- name: Register this cluster with WorkShop
+  when: workshop_cluster_registration_token | length > 0
+  no_log: true # the request carries the registration token and the kubeconfig
+  block:
+    - name: Require workshop_api_url when registering
+      ansible.builtin.assert:
+        that: workshop_api_url | length > 0
+        fail_msg: workshop_api_url must be set when workshop_cluster_registration_token is.
+
+    - name: Read the target's machine-id (stable across reruns; the registration dedup key)
+      ansible.builtin.slurp:
+        src: /etc/machine-id
+      register: workshop_machine_id_file
+
+    - name: Read the RKE2 kubeconfig written for this node
+      ansible.builtin.slurp:
+        src: /etc/rancher/rke2/rke2.yaml
+      register: workshop_rke2_kubeconfig_file
+
+    - name: Register the cluster with WorkShop
+      ansible.builtin.uri:
+        url: "{{ workshop_api_url }}/infrastructures/clusters/self-register"
+        method: POST
+        body_format: json
+        body:
+          registrationToken: "{{ workshop_cluster_registration_token }}"
+          externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
+          name: "{{ workshop_registration_cluster_name }}"
+          installAddons: "{{ workshop_registration_install_addons }}"
+          # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
+          # resolves on the node itself; the copy sent to WorkShop is
+          # rewritten to wherever WorkShop can actually reach this node. The
+          # file on disk is left untouched -- it's still correct for local use.
+          kubeconfig: >-
+            {{ workshop_rke2_kubeconfig_file.content | b64decode
+               | regex_replace('https://127\.0\.0\.1:6443',
+                                'https://' ~ workshop_registration_public_address ~ ':6443') }}
+        status_code: [200]
+        timeout: 30
+      register: workshop_registration_result
+      retries: 3
+      delay: 10
+      until: workshop_registration_result is succeeded
+      changed_when: false

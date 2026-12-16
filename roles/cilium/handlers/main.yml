@@ -1,4 +1,12 @@
 ---
+- name: Flush existing audit rules
+  # augenrules --load only adds rules; on Ubuntu /etc/audit/rules.d has no
+  # default "-D" (flush-all) stanza, so re-running it without clearing first
+  # fails with "Rule exists" once a rule from a prior run is already loaded
+  # in the kernel.
+  ansible.builtin.command: auditctl -D
+  changed_when: true
+
 - name: Reload audit rules
   ansible.builtin.command: augenrules --load
   changed_when: true

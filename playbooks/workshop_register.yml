@@ -1,0 +1,5 @@
+- name: WorkShop Kubernetes Registration
+  hosts: all
+  become: true
+  roles:
+    - { role: secretstartups.single_node_rke2_hard.workshop_register, tags: [workshop_register] }

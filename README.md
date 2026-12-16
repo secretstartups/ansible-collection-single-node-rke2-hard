@@ -5,7 +5,7 @@ RKE2 + Cilium Kubernetes host. Extracted from
 [`ws-kube-iac`](https://github.com/secretstartups/ws-kube-iac), which
 remains the reference consumer and keeps its own copy of these roles
 unchanged — this collection is the reusable, publishable form of the same
-four roles, for any other pipeline (including WorkShop's Recipe runner)
+roles, for any other pipeline (including WorkShop's Recipe runner)
 that wants to run them against infrastructure.
 
 Targets any host `ansible_os_family` reports as `Debian` or `RedHat`.
@@ -83,6 +83,37 @@ Variables:
   — socket watched by the templated auditd rule; override if a consumer's
   container runtime path differs.
 
+### `workshop_register`
+
+Opt-in: does nothing unless `workshop_cluster_registration_token` is set, so
+the collection works standalone without WorkShop. Runs after `cilium`, since
+it needs an up cluster, not just an installed one.
+
+Exchanges a WorkShop-issued registration token for a `KubernetesCluster`
+record: `POST {{ workshop_api_url }}/infrastructures/clusters/self-register`
+with the node's `/etc/machine-id` as the dedup key (`externalId`) and its
+RKE2 kubeconfig. Registering again with the same `externalId` refreshes the
+existing cluster instead of creating a duplicate, so rerunning this role (or
+the whole playbook) against the same host is harmless — see
+`ClusterRegistrationService` in `workshop-be`.
+
+RKE2's own kubeconfig (`/etc/rancher/rke2/rke2.yaml`) points `server` at
+`127.0.0.1`, which only resolves on the node itself. The copy sent to
+WorkShop is rewritten to `workshop_registration_public_address` first; the
+file on disk is left untouched. Get a registration token from WorkShop's
+`POST infrastructures/registration-tokens`.
+
+Variables (see `roles/workshop_register/defaults/main.yml`):
+- `workshop_cluster_registration_token` (default `""`) — unset, this role
+  is a no-op.
+- `workshop_api_url` (default `""`) — required once the token is set.
+- `workshop_registration_public_address` (default: the address Ansible
+  connected through) — override if that isn't the address WorkShop can
+  reach the node on (e.g. behind a NAT gateway or load balancer).
+- `workshop_registration_cluster_name` (default: the inventory hostname) —
+  only used the first time this node registers.
+- `workshop_registration_install_addons` (default `true`).
+
 ## What this collection does NOT include
 
 `ws-kube-iac`'s own `site.yml` has one `post_task` that is specific to its
@@ -137,11 +168,14 @@ these steps:
 5. **Run it against infrastructure** — via a WorkShop Recipe's "Ansible
    Galaxy" stage, each stage specifying `collection:
    secretstartups.single_node_rke2_hard`, a `version`, one `roleName`
-   (`hardening`, `common`, `rke2_server`, or `cilium`), and a target.
-   Each stage installs the collection from Pulp and runs exactly one role
-   against the target. To replicate the full bootstrap, chain four stages
-   in one Recipe, in this order: `hardening` → `common` → `rke2_server` →
-   `cilium`.
+   (`hardening`, `common`, `rke2_server`, `cilium`, or `workshop_register`),
+   and a target. Each stage installs the collection from Pulp and runs
+   exactly one role against the target. To replicate the full bootstrap,
+   chain stages in one Recipe, in this order: `hardening` → `common` →
+   `rke2_server` → `cilium`. Add a fifth `workshop_register` stage, with
+   `workshop_cluster_registration_token` set from a token the Recipe
+   injects (e.g. as a sealed variable), to have the Recipe register the
+   cluster it just built with WorkShop automatically.
 
 ## License
 

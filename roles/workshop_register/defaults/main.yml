@@ -1,0 +1,25 @@
+---
+# Set this to opt in; left empty (the default) this role does nothing, so
+# the collection works standalone without WorkShop. Mint one with WorkShop's
+# `POST infrastructures/registration-tokens` (Infrastructure permission).
+workshop_cluster_registration_token: ""
+
+# WorkShop's API base, e.g. https://workshop.example.com/api/v1. Required
+# when workshop_cluster_registration_token is set.
+workshop_api_url: ""
+
+# Address WorkShop's backend can reach this node's API server on. RKE2's own
+# kubeconfig (/etc/rancher/rke2/rke2.yaml) points at 127.0.0.1 -- only
+# reachable from the node itself -- so the copy sent to WorkShop is rewritten
+# to this address first. Defaults to the address Ansible connected through;
+# override if that isn't the address WorkShop can reach the node on (e.g.
+# behind a NAT gateway or load balancer).
+workshop_registration_public_address: "{{ ansible_host | default(ansible_default_ipv4.address | default(omit)) }}"
+
+# Only used the first time this node registers; a rerun keeps the existing
+# cluster's name. Defaults to the inventory hostname.
+workshop_registration_cluster_name: "{{ inventory_hostname }}"
+
+# Install WorkShop's add-ons (GitOps, ingress, metrics-server, ESO) the first
+# time this node registers.
+workshop_registration_install_addons: true

@@ -1,9 +1,24 @@
 ---
-- name: Update dnf cache and upgrade packages
+- name: Check whether the initial full package upgrade has already run
+  ansible.builtin.stat:
+    path: "{{ common_full_upgrade_marker }}"
+  register: common_dnf_upgrade_marker
+
+- name: Update dnf cache and upgrade packages (initial bootstrap only -- see common_force_full_upgrade)
   ansible.builtin.dnf:
     update_cache: true
     name: "*"
     state: latest # noqa package-latest
+  when: common_force_full_upgrade or not common_dnf_upgrade_marker.stat.exists
+
+- name: Record that the initial full package upgrade has completed
+  ansible.builtin.file:
+    path: "{{ common_full_upgrade_marker }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+  when: common_force_full_upgrade or not common_dnf_upgrade_marker.stat.exists
 
 - name: Install base packages
   ansible.builtin.dnf:

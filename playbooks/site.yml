@@ -7,3 +7,6 @@
     - { role: secretstartups.single_node_rke2_hard.common, tags: [common] }
     - { role: secretstartups.single_node_rke2_hard.rke2_server, tags: [rke2] }
     - { role: secretstartups.single_node_rke2_hard.cilium, tags: [cilium] }
+    # No-op unless workshop_cluster_registration_token is set -- see
+    # roles/workshop_register/defaults/main.yml.
+    - { role: secretstartups.single_node_rke2_hard.workshop_register, tags: [workshop_register] }
