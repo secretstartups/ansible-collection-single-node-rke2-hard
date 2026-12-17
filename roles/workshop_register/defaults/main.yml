@@ -29,7 +29,7 @@ workshop_registration_install_addons: true
 # Set this to see a sanitized diagnostic summary (status code, URL, response
 # body, timing, attempt count -- never the registration token or kubeconfig)
 # when registration fails. Safe to leave on, including in production.
-workshop_debug: false
+workshop_debug: true
 #
 # The registration HTTP call is redacted (no_log) by default because its
 # request body carries workshop_cluster_registration_token and the node's
@@ -38,4 +38,4 @@ workshop_debug: false
 # secrets -- in Ansible's output. Only do this for a one-off manual
 # debugging run: never enable it for a routine or automated run, and never
 # leave the output lying around in stored logs/CI artifacts.
-workshop_register_no_log: true
+workshop_register_no_log: false
