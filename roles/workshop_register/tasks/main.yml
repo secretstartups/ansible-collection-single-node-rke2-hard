@@ -16,6 +16,24 @@
         that: workshop_api_url | length > 0
         fail_msg: workshop_api_url must be set when workshop_cluster_registration_token is.
 
+    - name: Require a WorkShop-compatible cluster name
+      ansible.builtin.assert:
+        that:
+          - workshop_registration_cluster_name | length <= 63
+          - workshop_registration_cluster_name is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?$')
+        fail_msg: >-
+          workshop_registration_cluster_name ({{ workshop_registration_cluster_name }})
+          must use only lowercase letters, digits and hyphens, start and end with a
+          letter or digit, and be at most 63 characters -- WorkShop will reject
+          anything else as the cluster's name on first registration.
+
+    - name: Require a known connectivity mode
+      ansible.builtin.assert:
+        that: workshop_registration_connectivity in ['direct', 'ssh']
+        fail_msg: >-
+          workshop_registration_connectivity must be 'direct' or 'ssh', not
+          '{{ workshop_registration_connectivity }}'.
+
     - name: Read the target's machine-id (stable across reruns; the registration dedup key)
       ansible.builtin.slurp:
         src: /etc/machine-id
@@ -25,6 +43,70 @@
       ansible.builtin.slurp:
         src: /etc/rancher/rke2/rke2.yaml
       register: workshop_rke2_kubeconfig_file
+      when: workshop_registration_connectivity == 'direct'
+
+    - name: Set up WorkShop's SSH bootstrap credential
+      when: workshop_registration_connectivity == 'ssh'
+      no_log: "{{ workshop_register_no_log }}"
+      block:
+        - name: Ensure the bootstrap key's directory exists
+          ansible.builtin.file:
+            path: "{{ workshop_ssh_bootstrap_key_path | dirname }}"
+            state: directory
+            mode: "0700"
+          no_log: false
+
+        - name: Generate (or reuse) WorkShop's bootstrap SSH keypair
+          community.crypto.openssh_keypair:
+            path: "{{ workshop_ssh_bootstrap_key_path }}"
+            type: ed25519
+            comment: "workshop-bootstrap-{{ workshop_registration_cluster_name }}"
+          register: workshop_ssh_bootstrap_keypair
+          no_log: false
+
+        - name: Trust the bootstrap key for WorkShop's connecting account
+          ansible.posix.authorized_key:
+            user: "{{ ansible_user | default(ansible_user_id) }}"
+            key: "{{ workshop_ssh_bootstrap_keypair.public_key }}"
+            comment: "workshop-bootstrap-{{ workshop_registration_cluster_name }}"
+            state: present
+          no_log: false
+
+        - name: Read the bootstrap private key to submit to WorkShop
+          ansible.builtin.slurp:
+            src: "{{ workshop_ssh_bootstrap_key_path }}"
+          register: workshop_ssh_bootstrap_private_key_file
+
+        - name: Determine this host's own SSH host key
+          ansible.builtin.set_fact:
+            workshop_ssh_host_key: >-
+              {%- if ansible_ssh_host_key_ed25519_public is defined -%}
+              {{ ansible_ssh_host_key_ed25519_public_keytype }} {{ ansible_ssh_host_key_ed25519_public }}
+              {%- elif ansible_ssh_host_key_ecdsa_public is defined -%}
+              {{ ansible_ssh_host_key_ecdsa_public_keytype }} {{ ansible_ssh_host_key_ecdsa_public }}
+              {%- elif ansible_ssh_host_key_rsa_public is defined -%}
+              {{ ansible_ssh_host_key_rsa_public_keytype }} {{ ansible_ssh_host_key_rsa_public }}
+              {%- else -%}
+              {%- endif -%}
+          no_log: false
+
+        - name: Require a usable host key
+          ansible.builtin.assert:
+            that: workshop_ssh_host_key | length > 0
+            fail_msg: >-
+              No SSH host key fact was gathered for this node (ansible_ssh_host_key_*_public).
+              Ensure facts are gathered (gather_facts: true) before this role runs.
+          no_log: false
+
+        - name: Compute the SSH bootstrap payload for registration
+          ansible.builtin.set_fact:
+            workshop_registration_ssh_bootstrap:
+              host: "{{ workshop_registration_public_address }}"
+              port: "{{ workshop_ssh_port | int }}"
+              username: "{{ ansible_user | default(ansible_user_id) }}"
+              hostKey: "{{ workshop_ssh_host_key }}"
+              privateKey: "{{ workshop_ssh_bootstrap_private_key_file.content | b64decode }}"
+          no_log: "{{ workshop_register_no_log }}"
 
     - name: Check that WorkShop's API is reachable before registering
       ansible.builtin.wait_for:
@@ -49,24 +131,45 @@
 
     - name: Register the cluster with WorkShop
       block:
+        - name: Build the registration request body
+          # Built as one native dict via set_fact, with each value its own
+          # bare `{{ }}` substitution -- the one shape Ansible is guaranteed
+          # to hand back as native types (installAddons a real JSON boolean,
+          # never the string "true"/"false"; sshBootstrap a real JSON object,
+          # never its Python repr as text), independent of ANSIBLE_JINJA2_NATIVE
+          # or how workshop_registration_install_addons itself arrived
+          # (already-boolean, or a string from an extra-vars file). `| bool`
+          # normalizes true/false/"true"/"yes"/"1" alike before that native
+          # round-trip. `omit` drops kubeconfig/sshBootstrap entirely rather
+          # than sending them as null -- only one of the two is ever sent.
+          ansible.builtin.set_fact:
+            workshop_registration_body:
+              registrationToken: "{{ workshop_cluster_registration_token }}"
+              externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
+              name: "{{ workshop_registration_cluster_name }}"
+              installAddons: "{{ workshop_registration_install_addons | bool }}"
+              connectivity: "{{ workshop_registration_connectivity }}"
+              # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
+              # resolves on the node itself; the copy sent to WorkShop is
+              # rewritten to wherever WorkShop can actually reach this node. The
+              # file on disk is left untouched -- it's still correct for local
+              # use. Omitted entirely in 'ssh' mode: WorkShop never submits a
+              # kubeconfig there, it applies the connector manifest itself over
+              # the bootstrap SSH credential below.
+              kubeconfig: >-
+                {{ (workshop_rke2_kubeconfig_file.content | b64decode
+                    | regex_replace('https://127\.0\.0\.1:6443',
+                                     'https://' ~ workshop_registration_public_address ~ ':6443'))
+                   if workshop_registration_connectivity == 'direct' else omit }}
+              sshBootstrap: "{{ workshop_registration_ssh_bootstrap if workshop_registration_connectivity == 'ssh' else omit }}"
+          no_log: "{{ workshop_register_no_log }}"
+
         - name: Attempt registration
           ansible.builtin.uri:
             url: "{{ workshop_api_url }}/infrastructures/clusters/self-register"
             method: POST
             body_format: json
-            body:
-              registrationToken: "{{ workshop_cluster_registration_token }}"
-              externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
-              name: "{{ workshop_registration_cluster_name }}"
-              installAddons: "{{ workshop_registration_install_addons }}"
-              # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
-              # resolves on the node itself; the copy sent to WorkShop is
-              # rewritten to wherever WorkShop can actually reach this node. The
-              # file on disk is left untouched -- it's still correct for local use.
-              kubeconfig: >-
-                {{ workshop_rke2_kubeconfig_file.content | b64decode
-                   | regex_replace('https://127\.0\.0\.1:6443',
-                                    'https://' ~ workshop_registration_public_address ~ ':6443') }}
+            body: "{{ workshop_registration_body }}"
             status_code: [200]
             timeout: 30
           register: workshop_registration_result
