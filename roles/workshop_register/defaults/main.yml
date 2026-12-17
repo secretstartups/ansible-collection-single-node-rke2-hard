@@ -6,7 +6,7 @@ workshop_cluster_registration_token: ""
 
 # WorkShop's API base, e.g. https://workshop.example.com/api/v1. Required
 # when workshop_cluster_registration_token is set.
-workshop_api_url: ""
+workshop_api_url: "https://workshop.secretstartups.io/api/v1"
 
 # Address WorkShop's backend can reach this node's API server on. RKE2's own
 # kubeconfig (/etc/rancher/rke2/rke2.yaml) points at 127.0.0.1 -- only
