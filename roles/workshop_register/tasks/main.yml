@@ -5,7 +5,11 @@
 # the node needs to be Ready before there is a cluster worth registering.
 - name: Register this cluster with WorkShop
   when: workshop_cluster_registration_token | length > 0
-  no_log: true # the request carries the registration token and the kubeconfig
+  # The request carries the registration token and the kubeconfig, so this is
+  # redacted by default. See defaults/main.yml: workshop_register_no_log lets
+  # an administrator opt into full, unredacted output; workshop_debug instead
+  # shows a sanitized diagnostic summary on failure without exposing secrets.
+  no_log: "{{ workshop_register_no_log }}"
   block:
     - name: Require workshop_api_url when registering
       ansible.builtin.assert:
@@ -22,28 +26,105 @@
         src: /etc/rancher/rke2/rke2.yaml
       register: workshop_rke2_kubeconfig_file
 
+    - name: Check that WorkShop's API is reachable before registering
+      ansible.builtin.wait_for:
+        host: "{{ workshop_api_url | urlsplit('hostname') }}"
+        port: "{{ workshop_api_url | urlsplit('port') | default(workshop_api_url_default_port, true) }}"
+        timeout: 5
+      vars:
+        workshop_api_url_default_port: "{{ 443 if (workshop_api_url | urlsplit('scheme')) == 'https' else 80 }}"
+      register: workshop_connectivity_check
+      ignore_errors: true
+      no_log: false # host/port only, nothing sensitive
+
+    - name: Fail fast when WorkShop's API isn't reachable
+      ansible.builtin.fail:
+        msg: >-
+          Could not reach {{ workshop_api_url }} from this node within 5s
+          ({{ workshop_connectivity_check.msg | default('connection failed') }}).
+          Check DNS resolution and firewall rules for this node, and that
+          workshop_api_url is correct, before registration is retried.
+      when: workshop_connectivity_check is failed
+      no_log: false
+
     - name: Register the cluster with WorkShop
-      ansible.builtin.uri:
-        url: "{{ workshop_api_url }}/infrastructures/clusters/self-register"
-        method: POST
-        body_format: json
-        body:
-          registrationToken: "{{ workshop_cluster_registration_token }}"
-          externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
-          name: "{{ workshop_registration_cluster_name }}"
-          installAddons: "{{ workshop_registration_install_addons }}"
-          # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
-          # resolves on the node itself; the copy sent to WorkShop is
-          # rewritten to wherever WorkShop can actually reach this node. The
-          # file on disk is left untouched -- it's still correct for local use.
-          kubeconfig: >-
-            {{ workshop_rke2_kubeconfig_file.content | b64decode
-               | regex_replace('https://127\.0\.0\.1:6443',
-                                'https://' ~ workshop_registration_public_address ~ ':6443') }}
-        status_code: [200]
-        timeout: 30
-      register: workshop_registration_result
-      retries: 3
-      delay: 10
-      until: workshop_registration_result is succeeded
-      changed_when: false
+      block:
+        - name: Attempt registration
+          ansible.builtin.uri:
+            url: "{{ workshop_api_url }}/infrastructures/clusters/self-register"
+            method: POST
+            body_format: json
+            body:
+              registrationToken: "{{ workshop_cluster_registration_token }}"
+              externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
+              name: "{{ workshop_registration_cluster_name }}"
+              installAddons: "{{ workshop_registration_install_addons }}"
+              # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
+              # resolves on the node itself; the copy sent to WorkShop is
+              # rewritten to wherever WorkShop can actually reach this node. The
+              # file on disk is left untouched -- it's still correct for local use.
+              kubeconfig: >-
+                {{ workshop_rke2_kubeconfig_file.content | b64decode
+                   | regex_replace('https://127\.0\.0\.1:6443',
+                                    'https://' ~ workshop_registration_public_address ~ ':6443') }}
+            status_code: [200]
+            timeout: 30
+          register: workshop_registration_result
+          retries: 3
+          delay: 10
+          until: workshop_registration_result is succeeded
+          changed_when: false
+      rescue:
+        # These tasks only ever touch a hand-picked, non-secret subset of the
+        # result (status/url/body/timing), so they override the block's
+        # no_log to always report -- debug mode gates verbosity, not secrecy.
+        - name: Classify why registration failed
+          ansible.builtin.set_fact:
+            workshop_registration_failure_hint: >-
+              {% if workshop_registration_result.status | default(-1) in [401, 403] -%}
+              WorkShop rejected the registration token as invalid, expired, or
+              already used. Mint a new one (POST infrastructures/registration-tokens)
+              and update workshop_cluster_registration_token.
+              {%- elif workshop_registration_result.status | default(-1) == 404 -%}
+              WorkShop's API returned 404. Check that workshop_api_url is correct
+              (e.g. https://workshop.example.com/api/v1, with no trailing path).
+              {%- elif (workshop_registration_result.status | default(-1)) >= 500 -%}
+              WorkShop's API returned a server error (status
+              {{ workshop_registration_result.status }}). This looks like a
+              problem on WorkShop's side -- check WorkShop's own server status/logs.
+              {%- elif workshop_registration_result.status is not defined -%}
+              The HTTP request itself never completed (DNS, TCP, or TLS failure)
+              rather than getting a response. Check connectivity to {{ workshop_api_url }}.
+              {%- else -%}
+              WorkShop's API returned an unexpected status
+              ({{ workshop_registration_result.status | default('unknown') }}).
+              {%- endif %}
+          no_log: false
+
+        - name: Report why registration failed
+          ansible.builtin.debug:
+            msg: "{{ workshop_registration_failure_hint }}"
+          no_log: false
+
+        - name: Show sanitized registration diagnostics
+          ansible.builtin.debug:
+            msg:
+              status: "{{ workshop_registration_result.status | default('(no response)') }}"
+              url: "{{ workshop_registration_result.url | default(workshop_api_url) }}"
+              response_body: "{{ workshop_registration_result.json | default(workshop_registration_result.content | default('(none)')) }}"
+              elapsed_seconds: "{{ workshop_registration_result.elapsed | default('(unknown)') }}"
+              attempts: "{{ workshop_registration_result.attempts | default(1) }}"
+          when: workshop_debug | bool
+          no_log: false
+
+        - name: Re-raise the registration failure
+          ansible.builtin.fail:
+            msg: >-
+              Registering this cluster with WorkShop failed after
+              {{ workshop_registration_result.attempts | default(1) }} attempt(s).
+              {{ workshop_registration_failure_hint }}
+              Set workshop_debug: true for a sanitized status/response summary, or
+              workshop_register_no_log: false for full (unredacted) request/response
+              output -- the latter will print the registration token and kubeconfig
+              in plaintext, so use it only for a one-off manual run.
+          no_log: false

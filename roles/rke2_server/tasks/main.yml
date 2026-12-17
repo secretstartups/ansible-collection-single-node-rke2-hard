@@ -57,12 +57,22 @@
     src: /etc/rancher/rke2/rke2-token
   register: rke2_token_file
   failed_when: false
-  no_log: true
+  no_log: "{{ rke2_server_no_log }}"
   when: rke2_token | length == 0
 
+- name: Note whether rke2_token needs resolving, before anything below can change it
+  # A block's `when` is re-evaluated against each task inside it, not just
+  # once -- checking rke2_token | length == 0 directly on the block below
+  # would make "Persist the generated token" see the now-non-empty value
+  # "Generate a new random token" just set, and skip itself every time.
+  ansible.builtin.set_fact:
+    rke2_token_needs_resolving: "{{ rke2_token | length == 0 }}"
+
 - name: Resolve the RKE2 cluster token when one was not supplied
-  no_log: true
-  when: rke2_token | length == 0
+  when: rke2_token_needs_resolving
+  # Redacted by default since this handles rke2_token in plaintext; see
+  # defaults/main.yml for rke2_server_debug and rke2_server_no_log.
+  no_log: "{{ rke2_server_no_log }}"
   block:
     - name: Reuse the token persisted on a previous run
       ansible.builtin.set_fact:
@@ -82,16 +92,54 @@
         group: root
         mode: "0600"
       when: rke2_token_file.content is not defined
+  rescue:
+    # Neither of these touches rke2_token itself, only the failed task's
+    # generic message, so they override the block's no_log to always report.
+    - name: Show the non-secret part of the resolve/persist failure
+      ansible.builtin.debug:
+        msg: "{{ ansible_failed_result.msg | default('(no further detail available)') }}"
+      when: rke2_server_debug | bool
+      no_log: false
+
+    - name: Report why resolving/persisting the RKE2 token failed
+      ansible.builtin.fail:
+        msg: >-
+          Resolving or persisting the RKE2 cluster token failed (likely a
+          permission or disk-space problem under /etc/rancher/rke2). This
+          step is redacted by default since it handles rke2_token in
+          plaintext; set rke2_server_debug: true for the error detail
+          above without the token, or rke2_server_no_log: false for the
+          full, unredacted output.
+      no_log: false
 
 - name: Template RKE2 server config
-  ansible.builtin.template:
-    src: config.yaml.j2
-    dest: /etc/rancher/rke2/config.yaml
-    owner: root
-    group: root
-    mode: "0600"
-  no_log: true # contains rke2_token
-  notify: Restart rke2-server
+  no_log: "{{ rke2_server_no_log }}" # contains rke2_token
+  block:
+    - name: Render /etc/rancher/rke2/config.yaml
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: /etc/rancher/rke2/config.yaml
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart rke2-server
+  rescue:
+    - name: Show the non-secret part of the templating failure
+      ansible.builtin.debug:
+        msg: "{{ ansible_failed_result.msg | default('(no further detail available)') }}"
+      when: rke2_server_debug | bool
+      no_log: false
+
+    - name: Report why templating the RKE2 server config failed
+      ansible.builtin.fail:
+        msg: >-
+          Rendering /etc/rancher/rke2/config.yaml failed (likely a
+          permission or disk-space problem under /etc/rancher/rke2). This
+          step is redacted by default since the rendered file contains
+          rke2_token in plaintext; set rke2_server_debug: true for the
+          error detail above without the token, or rke2_server_no_log:
+          false for the full, unredacted output.
+      no_log: false
 
 - name: Enable and start rke2-server
   ansible.builtin.systemd:

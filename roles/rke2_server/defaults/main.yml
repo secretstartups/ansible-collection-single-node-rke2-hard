@@ -24,3 +24,19 @@ rke2_token: ""
 # was reverted.
 kubelet_max_pods: 250
 pod_cidr_mask_size_per_node: 24
+
+# Troubleshooting (see tasks/main.yml): resolving/persisting rke2_token and
+# templating it into /etc/rancher/rke2/config.yaml are redacted (no_log) by
+# default since they handle it in plaintext.
+#
+# Set this to see the failed task's own (non-secret) error message on
+# failure -- e.g. the actual permission or disk-space error -- without
+# exposing rke2_token. Safe to leave on, including in production.
+rke2_server_debug: false
+#
+# Set this to false to disable that redaction entirely and see the full,
+# unredacted task output, including rke2_token in plaintext. Only do this
+# for a one-off manual debugging run: never enable it for a routine or
+# automated run, and never leave the output lying around in stored
+# logs/CI artifacts.
+rke2_server_no_log: true

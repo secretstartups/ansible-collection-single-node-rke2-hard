@@ -23,3 +23,19 @@ workshop_registration_cluster_name: "{{ inventory_hostname }}"
 # Install WorkShop's add-ons (GitOps, ingress, metrics-server, ESO) the first
 # time this node registers.
 workshop_registration_install_addons: true
+
+# Troubleshooting a failed registration (see tasks/main.yml):
+#
+# Set this to see a sanitized diagnostic summary (status code, URL, response
+# body, timing, attempt count -- never the registration token or kubeconfig)
+# when registration fails. Safe to leave on, including in production.
+workshop_debug: false
+#
+# The registration HTTP call is redacted (no_log) by default because its
+# request body carries workshop_cluster_registration_token and the node's
+# kubeconfig in plaintext. Set this to false to disable that redaction
+# entirely and see the full, unredacted request/response -- including those
+# secrets -- in Ansible's output. Only do this for a one-off manual
+# debugging run: never enable it for a routine or automated run, and never
+# leave the output lying around in stored logs/CI artifacts.
+workshop_register_no_log: true

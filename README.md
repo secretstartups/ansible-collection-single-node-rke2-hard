@@ -68,6 +68,22 @@ Variables:
   enforced via `kube-controller-manager --node-cidr-mask-size`, not a Cilium
   Helm value.
 
+#### Troubleshooting a failed token resolve or config template
+
+Resolving/persisting `rke2_token` and templating it into
+`/etc/rancher/rke2/config.yaml` are redacted (`no_log`) by default since
+both handle it in plaintext. On failure, a non-redacted hint is always
+shown pointing at the likely cause (permissions, disk space).
+
+Two variables go further, the same way as `workshop_register`'s:
+- `rke2_server_debug` (default `false`) — on failure, also print the failed
+  task's own (non-secret) error message, without exposing `rke2_token`.
+  Safe to leave on, including in production.
+- `rke2_server_no_log` (default `true`) — set to `false` to disable
+  redaction entirely and see the full, unredacted output, including
+  `rke2_token` in plaintext. Use this only for a one-off manual run, never
+  routinely or in CI, and don't let the output linger in stored logs.
+
 ### `cilium`
 
 Tunes RKE2's bundled Cilium CNI config
@@ -113,6 +129,27 @@ Variables (see `roles/workshop_register/defaults/main.yml`):
 - `workshop_registration_cluster_name` (default: the inventory hostname) —
   only used the first time this node registers.
 - `workshop_registration_install_addons` (default `true`).
+
+#### Troubleshooting a failed registration
+
+Before attempting registration, this role checks that `workshop_api_url` is
+reachable (DNS + TCP) and fails fast with a clear message if not, rather than
+burning three silent 30s retries. If the API call itself fails, the error is
+classified (bad/expired token, wrong URL, WorkShop-side error, connectivity
+failure) and that hint is always shown — the task's own request/response is
+redacted (`no_log`) because it carries `workshop_cluster_registration_token`
+and the node's kubeconfig, but the classification never needs those.
+
+Two variables go further:
+- `workshop_debug` (default `false`) — on failure, also print a sanitized
+  summary (status code, URL, response body, timing, attempt count) that
+  still never includes the token or kubeconfig. Safe to leave on, including
+  in production.
+- `workshop_register_no_log` (default `true`) — set to `false` to disable
+  redaction entirely and see the full, unredacted request/response,
+  including the token and kubeconfig in plaintext. Use this only for a
+  one-off manual run, never routinely or in CI, and don't let the output
+  linger in stored logs.
 
 ## What this collection does NOT include
 
