@@ -13,11 +13,42 @@ workshop_api_url: "https://workshop.secretstartups.io/api/v1"
 # reachable from the node itself -- so the copy sent to WorkShop is rewritten
 # to this address first. Defaults to the address Ansible connected through;
 # override if that isn't the address WorkShop can reach the node on (e.g.
-# behind a NAT gateway or load balancer).
+# behind a NAT gateway or load balancer). Also used as the SSH host when
+# workshop_registration_connectivity is 'ssh'.
 workshop_registration_public_address: "{{ ansible_host | default(ansible_default_ipv4.address | default(omit)) }}"
 
+# How WorkShop should reach this cluster going forward:
+#   direct -- the default. WorkShop is given this node's own API server
+#     endpoint directly (workshop_registration_public_address), rewritten
+#     into the submitted kubeconfig below. Use this when that address is
+#     reachable from WorkShop's backend (a public IP, or one it already has
+#     a route to).
+#   ssh -- for a node WorkShop's backend has no direct route to at all (no
+#     public IP, behind NAT, no VPN peering set up yet). This role installs
+#     a bootstrap SSH keypair for WorkShop to use instead: WorkShop stores it,
+#     registers the cluster as running without probing it directly, and
+#     best-effort attaches a VPN connector over that SSH credential for an
+#     administrator to promote later (POST clusters/:id/connectivity/promote-vpn).
+#     No kubeconfig is submitted in this mode. This role's job ends once
+#     registration returns -- it does not wait for or drive VPN promotion.
+workshop_registration_connectivity: direct
+
+# Only used when workshop_registration_connectivity is 'ssh'. Where this
+# role keeps the bootstrap keypair it manages for WorkShop -- stable across
+# reruns (community.crypto.openssh_keypair only (re)generates it if missing),
+# so re-registering the same node never needs a new authorized_keys entry.
+workshop_ssh_bootstrap_key_path: /root/.workshop/bootstrap-key
+
+# Only used when workshop_registration_connectivity is 'ssh'. Port WorkShop
+# should dial for SSH bootstrap; defaults to the port Ansible itself connected
+# through.
+workshop_ssh_port: "{{ ansible_port | default(22) }}"
+
 # Only used the first time this node registers; a rerun keeps the existing
-# cluster's name. Defaults to the inventory hostname.
+# cluster's name. Defaults to the inventory hostname. Must be a DNS-label-safe
+# slug, not a free-form display name: lowercase letters, digits and hyphens
+# only, starting and ending with a letter or digit, 63 characters or fewer --
+# WorkShop rejects anything else when this role tries to register the cluster.
 workshop_registration_cluster_name: "{{ inventory_hostname }}"
 
 # Install WorkShop's add-ons (GitOps, ingress, metrics-server, ESO) the first
