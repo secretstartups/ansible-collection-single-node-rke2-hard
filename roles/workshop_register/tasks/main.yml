@@ -34,6 +34,13 @@
           workshop_registration_connectivity must be 'direct' or 'ssh', not
           '{{ workshop_registration_connectivity }}'.
 
+    - name: Require a known GitOps provider when one is set
+      ansible.builtin.assert:
+        that: workshop_registration_gitops_provider in ['', 'argocd', 'fluxcd']
+        fail_msg: >-
+          workshop_registration_gitops_provider must be left empty, 'argocd' or
+          'fluxcd', not '{{ workshop_registration_gitops_provider }}'.
+
     - name: Read the target's machine-id (stable across reruns; the registration dedup key)
       ansible.builtin.slurp:
         src: /etc/machine-id
@@ -148,6 +155,7 @@
               externalId: "{{ workshop_machine_id_file.content | b64decode | trim }}"
               name: "{{ workshop_registration_cluster_name }}"
               installAddons: "{{ workshop_registration_install_addons | bool }}"
+              gitOpsProvider: "{{ workshop_registration_gitops_provider if workshop_registration_gitops_provider | length > 0 else omit }}"
               connectivity: "{{ workshop_registration_connectivity }}"
               # RKE2's own kubeconfig points kubectl at 127.0.0.1, which only
               # resolves on the node itself; the copy sent to WorkShop is
