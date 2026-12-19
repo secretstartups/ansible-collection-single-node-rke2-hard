@@ -55,6 +55,13 @@ workshop_registration_cluster_name: "{{ inventory_hostname }}"
 # time this node registers.
 workshop_registration_install_addons: true
 
+# Which GitOps controller WorkShop should install on this cluster: "argocd",
+# "fluxcd", or left empty (the default) to let WorkShop decide -- the
+# organization's own default GitOps controller, then WorkShop's platform
+# default, then Argo CD. Only used the first time this node registers, and
+# only when workshop_registration_install_addons is true.
+workshop_registration_gitops_provider: "fluxcd"
+
 # Troubleshooting a failed registration (see tasks/main.yml):
 #
 # Set this to see a sanitized diagnostic summary (status code, URL, response
