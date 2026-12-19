@@ -60,7 +60,7 @@ workshop_registration_install_addons: true
 # organization's own default GitOps controller, then WorkShop's platform
 # default, then Argo CD. Only used the first time this node registers, and
 # only when workshop_registration_install_addons is true.
-workshop_registration_gitops_provider: ""
+workshop_registration_gitops_provider: "fluxcd"
 
 # Troubleshooting a failed registration (see tasks/main.yml):
 #
