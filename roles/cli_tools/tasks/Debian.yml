@@ -2,6 +2,7 @@
 - name: Install zsh and git (git is required to clone tfenv)
   ansible.builtin.apt:
     name:
+      - bind9-dnsutils
       - curl
       - git
       - htop
