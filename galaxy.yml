@@ -1,6 +1,6 @@
 namespace: secretstartups
 name: single_node_rke2_hard
-version: 1.1.0
+version: 1.2.0
 readme: README.md
 authors:
   - SecretStartups DevOps <devops@secretstartups.org>

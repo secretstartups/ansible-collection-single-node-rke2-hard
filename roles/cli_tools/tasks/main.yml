@@ -1,0 +1,72 @@
+---
+# Package manager and the Debian-only adduser.conf setting differ by OS
+# family -- the actual package-install tasks live in
+# {{ ansible_os_family }}.yml (Debian.yml / RedHat.yml), same split as the
+# common/hardening roles.
+- name: Load the OS-family-specific tasks for this role
+  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
+
+- name: Make zsh the default shell for root
+  ansible.builtin.user:
+    name: root
+    shell: "{{ cli_tools_zsh_shell }}"
+
+- name: Set the default shell for users created with useradd
+  ansible.builtin.lineinfile:
+    path: /etc/default/useradd
+    regexp: '^SHELL='
+    line: "SHELL={{ cli_tools_zsh_shell }}"
+
+- name: Check whether kubectl is already present (e.g. provided by rke2_server)
+  ansible.builtin.stat:
+    path: /usr/local/bin/kubectl
+  register: cli_tools_kubectl_existing
+
+# rke2_server symlinks a version-matched kubectl onto /usr/local/bin once
+# RKE2 is installed. If that has already happened, leave it alone rather
+# than clobbering it with an independently-versioned standalone binary --
+# this is also why playbooks/site.yml runs this role after rke2_server.
+- name: Install kubectl
+  when: not cli_tools_kubectl_existing.stat.exists
+  block:
+    - name: Determine the latest stable kubectl version
+      ansible.builtin.uri:
+        url: https://dl.k8s.io/release/stable.txt
+        return_content: true
+      register: cli_tools_kubectl_latest
+      when: cli_tools_kubectl_version | length == 0
+
+    - name: Download the kubectl binary
+      ansible.builtin.get_url:
+        url: >-
+          https://dl.k8s.io/release/{{ cli_tools_kubectl_version
+          if cli_tools_kubectl_version | length > 0
+          else cli_tools_kubectl_latest.content | trim }}/bin/linux/{{ cli_tools_arch_map[ansible_architecture] }}/kubectl
+        dest: /usr/local/bin/kubectl
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Install Helm
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | \
+      {{ ('DESIRED_VERSION=' ~ cli_tools_helm_version ~ ' ') if cli_tools_helm_version | length > 0 else '' }}bash
+  args:
+    creates: /usr/local/bin/helm
+    executable: /bin/bash
+
+- name: Clone tfenv
+  ansible.builtin.git:
+    repo: https://github.com/tfenv/tfenv.git
+    dest: /opt/tfenv
+    version: "{{ cli_tools_tfenv_version }}"
+
+- name: Symlink tfenv/terraform onto PATH
+  ansible.builtin.file:
+    src: "/opt/tfenv/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop:
+    - tfenv
+    - terraform

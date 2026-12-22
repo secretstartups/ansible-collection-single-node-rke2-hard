@@ -1,0 +1,25 @@
+---
+# kubectl, Helm and tfenv are installed as standalone binaries under
+# /usr/local/bin rather than from OS package repos, so the same tasks work
+# unmodified on both ansible_os_family values. Only the zsh/git package
+# install (identically named on both families, but via different modules)
+# is split per-OS -- see tasks/Debian.yml / tasks/RedHat.yml.
+
+# Empty resolves the latest stable release at run time (dl.k8s.io/release/
+# stable.txt); set to an exact version (e.g. "v1.33.1") to pin instead.
+cli_tools_kubectl_version: ""
+
+# Empty lets Helm's own get-helm-3 install script pick the latest release.
+cli_tools_helm_version: ""
+
+# git ref (branch or tag) to check out for tfenv itself. tfenv manages
+# Terraform versions but none is installed by this role -- run
+# `tfenv install <version>` on the host for the version(s) you need.
+cli_tools_tfenv_version: "master"
+
+# linux/amd64 vs linux/arm64 for the kubectl download URL.
+cli_tools_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+
+cli_tools_zsh_shell: /usr/bin/zsh

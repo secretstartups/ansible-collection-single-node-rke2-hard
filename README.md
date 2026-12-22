@@ -99,6 +99,20 @@ Variables:
   — socket watched by the templated auditd rule; override if a consumer's
   container runtime path differs.
 
+### `cli_tools`
+
+Installs `kubectl`, `helm` and `tfenv` as standalone binaries under `/usr/local/bin`, plus `zsh`,
+set as the default shell for `root` and for any user created afterwards. Independently usable;
+runs after `rke2_server` in `site.yml` so it doesn't clobber the version-matched `kubectl` symlink
+that role creates.
+
+Variables (see `roles/cli_tools/defaults/main.yml`):
+- `cli_tools_kubectl_version` (default `""`, latest stable).
+- `cli_tools_helm_version` (default `""`, latest release).
+- `cli_tools_tfenv_version` (default `"master"`) -- git ref to check out for tfenv itself; this
+  role doesn't install a Terraform version, only the version manager.
+- `cli_tools_zsh_shell` (default `/usr/bin/zsh`).
+
 ### `workshop_register`
 
 Opt-in: does nothing unless `workshop_cluster_registration_token` is set, so
@@ -205,14 +219,16 @@ these steps:
 5. **Run it against infrastructure** — via a WorkShop Recipe's "Ansible
    Galaxy" stage, each stage specifying `collection:
    secretstartups.single_node_rke2_hard`, a `version`, one `roleName`
-   (`hardening`, `common`, `rke2_server`, `cilium`, or `workshop_register`),
-   and a target. Each stage installs the collection from Pulp and runs
-   exactly one role against the target. To replicate the full bootstrap,
-   chain stages in one Recipe, in this order: `hardening` → `common` →
-   `rke2_server` → `cilium`. Add a fifth `workshop_register` stage, with
-   `workshop_cluster_registration_token` set from a token the Recipe
-   injects (e.g. as a sealed variable), to have the Recipe register the
-   cluster it just built with WorkShop automatically.
+   (`hardening`, `common`, `rke2_server`, `cilium`, `cli_tools`, or
+   `workshop_register`), and a target. Each stage installs the collection
+   from Pulp and runs exactly one role against the target. To replicate the
+   full bootstrap, chain stages in one Recipe, in this order: `hardening` →
+   `common` → `rke2_server` → `cilium`. Add a `cli_tools` stage anywhere
+   after `rke2_server` for `kubectl`/`helm`/`tfenv`/`zsh` (it's optional and
+   independent of the cluster itself). Add a final `workshop_register`
+   stage, with `workshop_cluster_registration_token` set from a token the
+   Recipe injects (e.g. as a sealed variable), to have the Recipe register
+   the cluster it just built with WorkShop automatically.
 
 ## License
 

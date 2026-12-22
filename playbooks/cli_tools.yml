@@ -1,0 +1,5 @@
+- name: CLI Tools
+  hosts: all
+  become: true
+  roles:
+    - { role: secretstartups.single_node_rke2_hard.cli_tools, tags: [cli_tools] }
