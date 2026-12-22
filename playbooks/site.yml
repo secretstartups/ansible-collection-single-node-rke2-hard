@@ -7,6 +7,9 @@
     - { role: secretstartups.single_node_rke2_hard.common, tags: [common] }
     - { role: secretstartups.single_node_rke2_hard.rke2_server, tags: [rke2] }
     - { role: secretstartups.single_node_rke2_hard.cilium, tags: [cilium] }
+    # Runs after rke2_server so it doesn't clobber the version-matched
+    # kubectl symlink that role creates -- see roles/cli_tools/README.md.
+    - { role: secretstartups.single_node_rke2_hard.cli_tools, tags: [cli_tools] }
     # No-op unless workshop_cluster_registration_token is set -- see
     # roles/workshop_register/defaults/main.yml.
     - { role: secretstartups.single_node_rke2_hard.workshop_register, tags: [workshop_register] }

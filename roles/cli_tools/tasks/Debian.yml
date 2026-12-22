@@ -1,0 +1,18 @@
+---
+- name: Install zsh and git (git is required to clone tfenv)
+  ansible.builtin.apt:
+    name:
+      - zsh
+      - git
+    state: present
+    update_cache: true
+
+# adduser (Debian's interactive user-creation script) reads its own
+# DSHELL default from adduser.conf and ignores /etc/default/useradd's
+# SHELL -- set both so new users get zsh regardless of which one creates
+# them.
+- name: Set DSHELL in adduser.conf so adduser also defaults new users to zsh
+  ansible.builtin.lineinfile:
+    path: /etc/adduser.conf
+    regexp: '^DSHELL='
+    line: "DSHELL={{ cli_tools_zsh_shell }}"
