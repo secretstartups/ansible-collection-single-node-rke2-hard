@@ -58,7 +58,7 @@
 
 - name: Clone tfenv
   ansible.builtin.git:
-    repo: https://github.com/tfenv/tfenv.git
+    repo: https://github.com/tfutils/tfenv.git
     dest: /opt/tfenv
     version: "{{ cli_tools_tfenv_version }}"
 
