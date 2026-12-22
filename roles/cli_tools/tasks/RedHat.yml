@@ -2,6 +2,9 @@
 - name: Install zsh and git (git is required to clone tfenv)
   ansible.builtin.dnf:
     name:
-      - zsh
+      - bind9-dnsutils
       - git
+      - unzip
+      - zip
+      - zsh
     state: present

@@ -2,8 +2,22 @@
 - name: Install zsh and git (git is required to clone tfenv)
   ansible.builtin.apt:
     name:
-      - zsh
+      - curl
       - git
+      - htop
+      - iotop
+      - jq
+      - mtr
+      - ncdu
+      - nmap
+      - sysstat
+      - tcpdump
+      - telnet
+      - unzip
+      - wget
+      - yq
+      - zip
+      - zsh
     state: present
     update_cache: true
 
