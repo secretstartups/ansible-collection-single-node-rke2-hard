@@ -70,3 +70,36 @@
   loop:
     - tfenv
     - terraform
+
+- name: Install Flux CLI
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -fsSL https://fluxcd.io/install.sh | \
+      {{ ('FLUX_VERSION=' ~ cli_tools_flux_version ~ ' ') if cli_tools_flux_version | length > 0 else '' }}bash
+  args:
+    creates: /usr/local/bin/flux
+    executable: /bin/bash
+
+# oh-my-zsh is cloned into both root's home and /etc/skel, the same
+# new-user-defaults mechanism useradd/adduser use for /etc/default/useradd
+# and /etc/adduser.conf above, so it lands in every home created afterwards.
+# Existing non-root users are left untouched, same as the shell change.
+- name: Clone oh-my-zsh
+  ansible.builtin.git:
+    repo: https://github.com/ohmyzsh/ohmyzsh.git
+    dest: "{{ item }}/.oh-my-zsh"
+    version: "{{ cli_tools_omz_version }}"
+  loop:
+    - /root
+    - /etc/skel
+
+- name: Deploy .zshrc with the oh-my-zsh plugins enabled
+  ansible.builtin.template:
+    src: zshrc.j2
+    dest: "{{ item }}/.zshrc"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - /root
+    - /etc/skel

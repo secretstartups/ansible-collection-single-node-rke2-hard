@@ -23,3 +23,18 @@ cli_tools_arch_map:
   aarch64: arm64
 
 cli_tools_zsh_shell: /usr/bin/zsh
+
+# Empty lets Flux's own install.sh script pick the latest release.
+cli_tools_flux_version: ""
+
+# git ref (branch or tag) to check out for oh-my-zsh itself.
+cli_tools_omz_version: "master"
+
+cli_tools_omz_theme: "robbyrussell"
+
+cli_tools_omz_plugins:
+  - git
+  - aws
+  - kubectl
+  - vault
+  - terraform
