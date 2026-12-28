@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+apiVersion: "cilium.io/v2alpha1"
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: "default-l2-policy"
+spec:
+  interfaces:
+    - ^{{ ansible_default_ipv4.interface }}$
+  externalIPs: true
+  loadBalancerIPs: true

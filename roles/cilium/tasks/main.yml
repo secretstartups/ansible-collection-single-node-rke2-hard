@@ -15,6 +15,22 @@
     group: root
     mode: "0600"
 
+- name: Template Cilium L2 announcement policy
+  ansible.builtin.template:
+    src: cilium-l2-announcement-policy.yaml.j2
+    dest: /var/lib/rancher/rke2/server/manifests/cilium-l2-announcement-policy.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Template Cilium load-balancer IP pool
+  ansible.builtin.template:
+    src: cilium-lb-ip-pool.yaml.j2
+    dest: /var/lib/rancher/rke2/server/manifests/cilium-lb-ip-pool.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
 - name: Wait for the cilium daemonset rollout to complete
   # RKE2's helm-controller needs a moment to notice the HelmChartConfig
   # above and run `helm upgrade` before the daemonset even starts rolling

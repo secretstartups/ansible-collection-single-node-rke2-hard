@@ -1,0 +1,8 @@
+{{ ansible_managed | comment }}
+apiVersion: "cilium.io/v2alpha1"
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: "traefik-pool"
+spec:
+  blocks:
+    - cidr: "{{ ansible_default_ipv4.address }}/32"
