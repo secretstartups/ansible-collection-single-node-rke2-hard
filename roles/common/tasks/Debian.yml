@@ -81,3 +81,9 @@
   loop:
     - "80"
     - "443"
+
+- name: Allow the tunnel proxy's control port through ufw (public-facing)
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "7000"
