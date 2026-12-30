@@ -102,3 +102,10 @@
   loop:
     - "80"
     - "443"
+
+- name: Allow the tunnel proxy's control port through firewalld (public-facing)
+  ansible.posix.firewalld:
+    port: "7000/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
